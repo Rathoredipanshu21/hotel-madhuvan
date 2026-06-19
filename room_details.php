@@ -1,0 +1,590 @@
+<?php
+// Include Database
+require_once 'config/db.php';
+
+// Fetch the specific room based on ID
+if (isset($_GET['id']) && is_numeric($_GET['id'])) {
+    $id = mysqli_real_escape_string($conn, $_GET['id']);
+    
+    // Fetch all columns: id, room_name, short_desc, long_desc, details, amenities, check_in_time, check_out_time, price_per_day, status, images, created_at
+    $query = "SELECT * FROM `hotel_rooms` WHERE `id` = '$id'";
+    $result = mysqli_query($conn, $query);
+    
+    if ($result && mysqli_num_rows($result) > 0) {
+        $room = mysqli_fetch_assoc($result);
+        
+        // Decode images JSON array
+        $images = json_decode($room['images'], true);
+        $mainImage = !empty($images[0]) ? $images[0] : 'https://placehold.co/1920x1080?text=Image+Not+Available';
+        
+        // Prepare amenities into an array
+        $room_amenities = array_map('trim', explode(',', $room['amenities']));
+        
+        // Extract raw number from price (e.g., "₹ 1,800" becomes 1800)
+        $raw_price = (int) preg_replace('/[^0-9]/', '', $room['price_per_day']);
+        
+        // Handle potentially missing fields gracefully (if DB structure was modified earlier)
+        $check_in_time = !empty($room['check_in_time']) ? $room['check_in_time'] : '12:00 PM';
+        $check_out_time = !empty($room['check_out_time']) ? $room['check_out_time'] : '11:00 AM';
+        $status = !empty($room['status']) ? $room['status'] : 'Free';
+        $created_at = !empty($room['created_at']) ? date('d M Y, h:i A', strtotime($room['created_at'])) : 'Recently Added';
+        
+    } else {
+        header("Location: rooms.php");
+        exit();
+    }
+} else {
+    header("Location: rooms.php");
+    exit();
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo htmlspecialchars($room['room_name']); ?> | Hotel Madhuvan</title>
+    <link rel="icon" href="Assets/icon.png" type="image/x-icon">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'hotel-red': '#EC3237',
+                        'hotel-dark-red': '#D32B31',
+                        'hotel-dark': '#0F172A'
+                    },
+                    fontFamily: {
+                        sans: ['Montserrat', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background: linear-gradient(135deg, #F8FAFC 0%, #FFF5F5 50%, #F1F5F9 100%);
+            margin: 0;
+            padding: 0;
+            overflow-x: clip !important;
+            -webkit-tap-highlight-color: transparent;
+        }
+        * { font-style: normal !important; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #EC3237; border-radius: 4px; }
+
+        .bg-pattern {
+            background-image: 
+                radial-gradient(rgba(236, 50, 55, 0.04) 2px, transparent 2px),
+                radial-gradient(rgba(15, 23, 42, 0.02) 1px, transparent 1px);
+            background-size: 30px 30px, 15px 15px;
+            background-position: 0 0, 15px 15px;
+        }
+        
+        input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.6; transition: 0.2s; }
+        input[type="date"]::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+    </style>
+</head>
+<body class="font-sans text-slate-800 antialiased flex flex-col min-h-screen bg-pattern">
+
+    <?php include 'navbar.php'; ?>
+
+    <!-- Stylish Hero Section -->
+    <section class="relative w-full h-[55vh] min-h-[400px] flex items-center justify-center overflow-hidden">
+        <div class="absolute inset-0 w-full h-full">
+            <img src="<?php echo htmlspecialchars($mainImage); ?>" alt="<?php echo htmlspecialchars($room['room_name']); ?>" class="w-full h-full object-cover transform scale-100 transition-transform duration-[15s] ease-out hover:scale-110">
+        </div>
+        <div class="absolute inset-0 bg-gradient-to-b from-[#0F172A]/90 via-[#0F172A]/50 to-[#0F172A]/95 z-10"></div>
+
+        <div class="relative z-20 text-center max-w-4xl w-[90%] px-4 py-8 rounded-[2rem] backdrop-blur-md bg-white/5 border border-white/10 shadow-2xl mt-12" data-aos="zoom-in" data-aos-duration="1000">
+            <div class="flex items-center justify-center gap-2 text-white/70 text-[9px] md:text-xs font-bold mb-4 tracking-[0.2em] uppercase">
+                <a href="index.php" class="hover:text-hotel-red transition-colors">Home</a>
+                <span class="w-1 h-1 rounded-full bg-hotel-red"></span>
+                <span class="text-hotel-red">Room Details</span>
+            </div>
+            
+            <h1 class="font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white leading-tight mb-3 drop-shadow-lg flex flex-col md:flex-row items-center justify-center gap-4">
+                <?php echo htmlspecialchars($room['room_name']); ?>
+                <!-- Status Badge -->
+                <?php $statusColor = ($status === 'Free' || $status === 'Available') ? 'bg-emerald-500' : 'bg-amber-500'; ?>
+                <span class="<?php echo $statusColor; ?> text-white text-[10px] md:text-xs font-bold px-3 py-1.5 rounded-full uppercase tracking-widest font-sans flex items-center gap-1.5 shadow-lg transform -translate-y-1">
+                    <i class="fa-solid fa-bed"></i> <?php echo htmlspecialchars($status); ?>
+                </span>
+            </h1>
+            
+            <p class="text-white/80 text-[13px] md:text-base font-medium max-w-2xl mx-auto leading-relaxed mb-6 px-2">
+                <?php echo htmlspecialchars($room['short_desc']); ?>
+            </p>
+
+            <div class="inline-flex flex-col sm:flex-row items-center gap-2 bg-hotel-red text-white px-5 py-2.5 rounded-2xl md:rounded-full font-bold shadow-lg shadow-red-500/30">
+                <span class="text-xl md:text-2xl"><?php echo htmlspecialchars($room['price_per_day']); ?></span>
+                <span class="text-[10px] uppercase tracking-widest text-red-100 bg-black/20 px-3 py-1 rounded-full">Per Night</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Content Grid -->
+    <section class="flex-grow max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pb-32 w-full relative z-30 -mt-8 lg:-mt-12">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+            
+            <!-- Right Column: Sticky Sidebar / Form (ORDER-1 on Mobile, ORDER-2 on Desktop) -->
+            <div class="lg:col-span-4 order-1 lg:order-2 mb-6 lg:mb-0">
+                <div class="sticky top-28 space-y-6" data-aos="fade-left" data-aos-delay="200">
+                    
+                    <div class="bg-white rounded-[2rem] shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden">
+                        <div class="bg-slate-900 p-6 md:p-8 text-center relative overflow-hidden">
+                            <div class="absolute -top-10 -right-10 w-32 h-32 bg-hotel-red rounded-full opacity-20 blur-2xl"></div>
+                            <h4 class="text-white font-sans font-bold text-[10px] md:text-[12px] tracking-[0.2em] uppercase relative z-10 opacity-80 mb-2">Reserve Your Stay</h4>
+                            <div class="text-2xl md:text-3xl font-serif font-extrabold text-hotel-red relative z-10">
+                                <span id="display-price"><?php echo htmlspecialchars($room['price_per_day']); ?></span>
+                                <span class="text-[10px] md:text-[12px] text-white/70 font-sans tracking-wide uppercase">/ <span id="display-days">Day</span></span>
+                            </div>
+                        </div>
+
+                        <div class="p-5 md:p-8 max-h-[60vh] lg:max-h-none overflow-y-auto">
+                            <form id="booking-form" action="payment.php" method="POST" class="space-y-4">
+                                <input type="hidden" name="room_id" value="<?php echo htmlspecialchars($room['id']); ?>">
+                                <input type="hidden" name="room_name" value="<?php echo htmlspecialchars($room['room_name']); ?>">
+                                <input type="hidden" name="base_price" id="base_price" value="<?php echo $raw_price; ?>">
+                                <input type="hidden" name="total_price" id="total_price" value="<?php echo $raw_price; ?>">
+                                <input type="hidden" name="total_days" id="total_days" value="1">
+
+                                <div class="space-y-3 md:space-y-4">
+                                    <div>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-in Date</label>
+                                        <input type="date" name="check_in" id="check_in" required class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none transition-all">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-out Date</label>
+                                        <input type="date" name="check_out" id="check_out" required class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none transition-all">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Adults</label>
+                                        <select name="adults" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium outline-none">
+                                            <option value="1">1 Adult</option>
+                                            <option value="2" selected>2 Adults</option>
+                                            <option value="3">3 Adults</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Children</label>
+                                        <select name="children" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium outline-none">
+                                            <option value="0" selected>0 Children</option>
+                                            <option value="1">1 Child</option>
+                                            <option value="2">2 Children</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="pt-4 border-t border-slate-100 mt-4">
+                                    <h5 class="text-[13px] md:text-sm font-bold text-slate-800 mb-3 md:mb-4">Guest Information</h5>
+                                    <div class="space-y-3">
+                                        <input type="text" name="guest_name" required placeholder="Full Name *" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
+                                        <input type="tel" name="guest_phone" required placeholder="Phone Number *" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
+                                        <input type="text" name="guest_address" placeholder="Address (Optional)" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
+                                        <input type="text" name="visit_purpose" placeholder="Purpose of Visit (Optional)" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
+                                    </div>
+                                </div>
+                                
+                                <button type="submit" class="hidden" id="hidden-submit"></button>
+                                <!-- Visible button on Mobile for convenience -->
+                                <button type="button" onclick="document.getElementById('booking-form').submit();" class="w-full lg:hidden bg-hotel-red text-white py-3 mt-4 rounded-xl font-bold shadow-lg shadow-red-500/30">Continue to Payment</button>
+                            </form>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white rounded-[2rem] p-5 border border-slate-100 shadow-xl shadow-slate-200/50 flex items-center gap-4">
+                        <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-phone-volume text-hotel-red text-lg md:text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-wider">Need Help Booking?</p>
+                            <a href="tel:+918873009933" class="text-base md:text-lg font-bold text-slate-800 hover:text-hotel-red transition-colors">+91 88730 09933</a>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Left Column: Content (ORDER-2 on Mobile, ORDER-1 on Desktop) -->
+            <div class="lg:col-span-8 space-y-6 md:space-y-10 order-2 lg:order-1">
+                
+                <div class="bg-white/90 backdrop-blur p-6 md:p-10 rounded-[2rem] shadow-xl shadow-slate-200/40 border border-slate-100" data-aos="fade-up">
+                    <div class="flex items-center gap-3 md:gap-4 mb-4 md:mb-6">
+                        <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-bed text-hotel-red text-lg md:text-xl"></i>
+                        </div>
+                        <h2 class="font-serif text-2xl md:text-3xl font-bold text-slate-900">About The Room</h2>
+                    </div>
+                    
+                    <p class="text-slate-600 leading-relaxed text-[13px] md:text-[15px] mb-6 md:mb-8">
+                        <?php echo nl2br(htmlspecialchars($room['long_desc'])); ?>
+                    </p>
+                    
+                    <!-- Details & Timing Container -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 md:p-6 mb-4">
+                        <div class="flex flex-col sm:flex-row gap-4 items-start sm:items-center mb-5 pb-5 border-b border-slate-200/80">
+                            <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-white shadow-sm flex items-center justify-center shrink-0 border border-slate-100 text-hotel-red text-lg md:text-xl">
+                                <i class="fa-solid fa-circle-info"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Key Specifications</h4>
+                                <p class="text-slate-800 font-semibold text-sm md:text-base"><?php echo htmlspecialchars($room['details']); ?></p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Check-in Time</p>
+                                <p class="text-slate-800 font-semibold text-sm md:text-base"><i class="fa-regular fa-clock text-emerald-500 mr-1.5"></i> <?php echo htmlspecialchars($check_in_time); ?></p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Check-out Time</p>
+                                <p class="text-slate-800 font-semibold text-sm md:text-base"><i class="fa-regular fa-clock text-rose-500 mr-1.5"></i> <?php echo htmlspecialchars($check_out_time); ?></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- DB Created At Log -->
+                    <div class="text-right">
+                        <span class="inline-block bg-slate-100 text-slate-400 text-[9px] md:text-[10px] font-bold px-2 py-1 rounded uppercase tracking-widest">
+                            Listing Created: <?php echo htmlspecialchars($created_at); ?>
+                        </span>
+                    </div>
+                </div>
+
+                <?php if(!empty($images) && count($images) > 0): ?>
+                <div data-aos="fade-up">
+                    <h3 class="font-serif text-2xl md:text-3xl font-bold text-slate-900 mb-4 md:mb-6 flex items-center gap-3">
+                        <i class="fa-solid fa-images text-hotel-red text-xl md:text-2xl"></i> Visual Gallery
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-5">
+                        <?php foreach($images as $img): ?>
+                            <div class="relative w-full h-48 md:h-64 rounded-2xl md:rounded-3xl overflow-hidden group shadow-md border border-slate-100">
+                                <img src="<?php echo htmlspecialchars($img); ?>" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700 ease-in-out">
+                                <div class="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <div class="bg-white p-6 md:p-10 rounded-[2rem] shadow-xl shadow-slate-200/40 border border-slate-100" data-aos="fade-up">
+                    <h3 class="font-serif text-2xl md:text-3xl font-bold text-slate-900 mb-2">Hotel Madhuvan Highlights</h3>
+                    <p class="text-slate-500 text-[13px] md:text-[15px] mb-6 md:mb-8 font-medium">Close to the airport & the railway station, this hotel in Dhanbad offers amenities like a restaurant & well-appointed rooms.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Free parking with vehicle hire/rental facilities.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Free high-speed internet access in every corner.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Business/meeting rooms & banquet hall for events.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">24-hour front desk, spacious seating & fireplace.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Luggage assistance & 24-hour housekeeping.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">24/7 CCTV surveillance and security guards.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Power Backup, intercoms, bellboy & wake up calls.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Flat-screen TV, balconies, mini-fridge & lockers.</span></div>
+                    </div>
+                </div>
+
+                <div class="bg-[#FFF5F5] p-6 md:p-10 rounded-[2rem] border border-red-100 relative overflow-hidden shadow-sm" data-aos="fade-up">
+                    <div class="absolute -right-5 -top-5 text-[100px] md:text-[150px] text-red-100 opacity-50 pointer-events-none">
+                        <i class="fa-solid fa-utensils"></i>
+                    </div>
+                    
+                    <div class="relative z-10">
+                        <h3 class="font-serif text-2xl md:text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
+                            <span class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-hotel-red text-white flex items-center justify-center text-lg md:text-xl shadow-md"><i class="fa-solid fa-bowl-food"></i></span>
+                            Food and Dining
+                        </h3>
+                        
+                        <div class="bg-white rounded-2xl p-5 md:p-6 shadow-sm border border-slate-100 mb-6">
+                            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-b border-slate-100 pb-5">
+                                <div>
+                                    <h4 class="text-xl md:text-2xl font-extrabold text-hotel-red">Annapurna</h4>
+                                    <p class="text-[11px] md:text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">Casual Dining • Pure Veg • Paneer Specialties</p>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-100 text-emerald-700 px-4 py-2 rounded-xl text-center w-full md:w-auto">
+                                    <div class="text-lg md:text-xl font-bold">₹500</div>
+                                    <div class="text-[9px] md:text-[10px] uppercase tracking-widest font-bold">Avg Cost / Person</div>
+                                </div>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+                                <div>
+                                    <h5 class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Cuisines Offered</h5>
+                                    <p class="text-[13px] md:text-sm text-slate-700 font-semibold leading-relaxed">North Indian, South Indian, Chinese, Continental, Other Local Cuisines</p>
+                                </div>
+                                <div>
+                                    <h5 class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Meal Timings</h5>
+                                    <ul class="text-[13px] md:text-sm text-slate-700 font-semibold space-y-1.5">
+                                        <li class="flex justify-between"><span>Breakfast:</span> <span>7:30 AM - 10:30 AM</span></li>
+                                        <li class="flex justify-between"><span>Lunch:</span> <span>12:00 PM - 4:00 PM</span></li>
+                                        <li class="flex justify-between"><span>Dinner:</span> <span>7:00 PM - 11:00 PM</span></li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h5 class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Features</h5>
+                                    <ul class="text-[13px] md:text-sm text-slate-700 font-semibold space-y-2">
+                                        <li class="flex items-center gap-2"><i class="fa-solid fa-leaf text-emerald-500 w-4"></i> Pure Vegetarian</li>
+                                        <li class="flex items-center gap-2"><i class="fa-solid fa-motorcycle text-hotel-red w-4"></i> Location Deliverable</li>
+                                        <li class="flex items-center gap-2"><i class="fa-regular fa-clock text-blue-500 w-4"></i> Open: 7:30 AM - 11 PM</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white/90 backdrop-blur rounded-2xl p-5 md:p-6 border-l-[6px] border-hotel-red shadow-sm">
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
+                                <div class="flex text-yellow-400 text-sm md:text-base"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star-half-stroke"></i><i class="fa-regular fa-star"></i></div>
+                                <span class="font-extrabold text-slate-800 text-[13px] md:text-sm bg-yellow-100 px-2 py-0.5 rounded">4.3 / 5 Guests Rating</span>
+                            </div>
+                            <p class="text-[13px] md:text-sm text-slate-600 italic leading-relaxed">"Guests rave about the excellent food quality and variety, highlighting dishes that are both tasty and satisfying. Many mention the cleanliness and hygiene of food preparation, with staff being prompt and cooperative. Although limited to vegetarian options, most reviews reflect a positive dining experience, with guests appreciating the value for money."</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div data-aos="fade-up">
+                    <h3 class="font-serif text-2xl md:text-3xl font-bold text-slate-900 mb-4 flex items-center gap-3">
+                        <i class="fa-solid fa-star text-hotel-red text-xl md:text-2xl"></i> Extensive Facilities
+                    </h3>
+                    
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 md:mb-8 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <span class="font-bold text-slate-800 text-[13px] md:text-sm bg-emerald-100 text-emerald-800 px-3 py-1 rounded-md inline-block">Amenities Rated 4.1</span>
+                        <p class="text-[12px] md:text-[13px] text-slate-600 font-medium italic">"Clean rooms, cooperative staff, secure basement parking, and excellent Wi-Fi."</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+                        
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                            <h4 class="text-[11px] md:text-xs font-bold text-hotel-red uppercase tracking-wider mb-4 border-b border-slate-50 pb-2">Room Features</h4>
+                            <ul class="space-y-3 text-[13px] md:text-sm text-slate-600 font-medium">
+                                <?php foreach($room_amenities as $ra): if(!empty($ra)): ?>
+                                    <li class="flex items-start gap-2"><i class="fa-solid fa-check text-emerald-500 mt-1"></i> <span><?php echo htmlspecialchars($ra); ?></span></li>
+                                <?php endif; endforeach; ?>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-emerald-500 mt-1"></i> Mineral Water (Free)</li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-emerald-500 mt-1"></i> AC (Room Controlled)</li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-emerald-500 mt-1"></i> Premium Toiletries</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                            <h4 class="text-[11px] md:text-xs font-bold text-hotel-red uppercase tracking-wider mb-4 border-b border-slate-50 pb-2">Basic & General</h4>
+                            <ul class="space-y-3 text-[13px] md:text-sm text-slate-600 font-medium">
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-wifi text-slate-400"></i></div> Free Wi-Fi</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-bolt text-slate-400"></i></div> Power Backup</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-elevator text-slate-400"></i></div> Elevator/Lift</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-broom text-slate-400"></i></div> Housekeeping</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-suitcase-rolling text-slate-400"></i></div> Luggage Assistance</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-user-doctor text-slate-400"></i></div> Doctor on Call</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                            <h4 class="text-[11px] md:text-xs font-bold text-hotel-red uppercase tracking-wider mb-4 border-b border-slate-50 pb-2">Safety & Transfers</h4>
+                            <ul class="space-y-3 text-[13px] md:text-sm text-slate-600 font-medium">
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-shield-halved text-slate-400"></i></div> 24/7 Security & CCTV</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-fire-extinguisher text-slate-400"></i></div> Fire Extinguishers</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-kit-medical text-slate-400"></i></div> First-aid Services</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-car text-slate-400"></i></div> Pickup/Drop Services</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-train text-slate-400"></i></div> Railway Transfers</li>
+                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-plane text-slate-400"></i></div> Airport Taxi (Paid)</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 md:col-span-2 lg:col-span-3">
+                            <h4 class="text-[11px] md:text-xs font-bold text-hotel-red uppercase tracking-wider mb-4 border-b border-slate-50 pb-2">Business, Shopping & Extras</h4>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 text-[13px] md:text-sm text-slate-600 font-medium">
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-print text-slate-400"></i> Photocopying</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-users-viewfinder text-slate-400"></i> Banquet Hall</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-tv text-slate-400"></i> Media TV Area</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-shop text-slate-400"></i> Supermarket</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-gem text-slate-400"></i> Jewellery Shop</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-archway text-slate-400"></i> Balcony/Terrace</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-bell-concierge text-slate-400"></i> Reception</div>
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-bag-shopping text-slate-400"></i> Cloak Room</div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 md:p-10 rounded-[2rem] shadow-xl shadow-slate-200/40 border border-slate-100" data-aos="fade-up">
+                    <h3 class="font-serif text-2xl md:text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
+                        <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-map-location-dot text-hotel-red text-lg md:text-xl"></i>
+                        </div>
+                        Location & Attractions
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10">
+                        <div>
+                            <h4 class="text-[11px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-5">Tourist Attractions</h4>
+                            <div class="space-y-4 relative before:absolute before:inset-0 before:ml-2.5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
+                                
+                                <div class="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
+                                    <div class="flex items-center justify-center w-6 h-6 rounded-full border-4 border-white bg-hotel-red shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2"></div>
+                                    <div class="w-[calc(100%-2.5rem)] md:w-[calc(50%-1.5rem)] bg-slate-50 p-4 rounded-xl border border-slate-100 hover:border-red-200 transition-colors">
+                                        <div class="font-bold text-slate-800 text-[13px] md:text-sm">Petrified Wood & IIT Gardens</div>
+                                        <div class="text-[11px] md:text-xs text-hotel-red font-semibold mt-1">10 km away</div>
+                                    </div>
+                                </div>
+                                
+                                <div class="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
+                                    <div class="flex items-center justify-center w-6 h-6 rounded-full border-4 border-white bg-slate-400 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2"></div>
+                                    <div class="w-[calc(100%-2.5rem)] md:w-[calc(50%-1.5rem)] bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                        <div class="font-bold text-slate-800 text-[13px] md:text-sm">Birsa Munda Park</div>
+                                        <div class="text-[11px] md:text-xs text-slate-500 font-semibold mt-1">13 km away</div>
+                                    </div>
+                                </div>
+                                
+                                <div class="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
+                                    <div class="flex items-center justify-center w-6 h-6 rounded-full border-4 border-white bg-slate-400 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2"></div>
+                                    <div class="w-[calc(100%-2.5rem)] md:w-[calc(50%-1.5rem)] bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                        <div class="font-bold text-slate-800 text-[13px] md:text-sm">JN Biological Park</div>
+                                        <div class="text-[11px] md:text-xs text-slate-500 font-semibold mt-1">45 km away</div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <div>
+                            <h4 class="text-[11px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-5">Transit Points</h4>
+                            <ul class="space-y-4">
+                                <li class="bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center gap-4 hover:shadow-md transition-shadow">
+                                    <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-hotel-red shrink-0 text-lg"><i class="fa-solid fa-plane-departure"></i></div>
+                                    <div>
+                                        <p class="font-bold text-slate-800 text-[13px] md:text-sm">Dhanbad Airport</p>
+                                        <p class="text-[11px] md:text-[12px] text-slate-500 font-medium mt-0.5">Approx. 12.8 km away</p>
+                                    </div>
+                                </li>
+                                <li class="bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center gap-4 hover:shadow-md transition-shadow">
+                                    <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-hotel-red shrink-0 text-lg"><i class="fa-solid fa-train"></i></div>
+                                    <div>
+                                        <p class="font-bold text-slate-800 text-[13px] md:text-sm">Dhanbad Junction</p>
+                                        <p class="text-[11px] md:text-[12px] text-slate-500 font-medium mt-0.5">Approx. 8.4 km away</p>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </section>
+
+    <!-- Bottom Mobile Sticky Cart -->
+    <div id="bottom-cart" class="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-slate-200 z-50 transform translate-y-full transition-transform duration-500">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-3 md:py-4 flex flex-col sm:flex-row justify-between items-center gap-3 md:gap-4">
+            
+            <div class="flex items-center gap-3 md:gap-4 w-full sm:w-auto text-center sm:text-left justify-center sm:justify-start">
+                <div class="hidden sm:flex w-10 h-10 md:w-12 md:h-12 rounded-full bg-red-50 items-center justify-center text-hotel-red">
+                    <i class="fa-solid fa-cart-shopping text-sm md:text-base"></i>
+                </div>
+                <div>
+                    <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider" id="cart-days-text">Booking Amount</p>
+                    <div class="text-xl md:text-2xl font-serif font-extrabold text-slate-900" id="cart-total-price">
+                        ₹ <?php echo number_format($raw_price); ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 md:gap-3 w-full sm:w-auto">
+                <a href="tel:+918873009933" class="w-1/2 sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 md:px-6 py-3 md:py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-[13px] md:text-sm">
+                    <i class="fa-solid fa-phone"></i> Call
+                </a>
+                <button onclick="document.getElementById('booking-form').submit();" class="w-1/2 sm:w-auto bg-hotel-red hover:bg-hotel-dark-red text-white px-4 md:px-8 py-3 md:py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-red-500/30 transition-colors text-[13px] md:text-sm">
+                    Pay Now <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+   
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            AOS.init({ once: true, offset: 50, easing: 'ease-out-cubic' });
+            
+            const basePrice = <?php echo $raw_price; ?>;
+            const checkInInput = document.getElementById('check_in');
+            const checkOutInput = document.getElementById('check_out');
+            
+            const displayPrice = document.getElementById('display-price');
+            const displayDays = document.getElementById('display-days');
+            
+            const totalDaysInput = document.getElementById('total_days');
+            const totalPriceInput = document.getElementById('total_price');
+            
+            const bottomCart = document.getElementById('bottom-cart');
+            const cartTotalPrice = document.getElementById('cart-total-price');
+            const cartDaysText = document.getElementById('cart-days-text');
+
+            function formatCurrency(amount) {
+                return '₹ ' + new Intl.NumberFormat('en-IN').format(amount);
+            }
+
+            function calculatePricing() {
+                if (checkInInput.value && checkOutInput.value) {
+                    const checkIn = new Date(checkInInput.value);
+                    const checkOut = new Date(checkOutInput.value);
+                    
+                    const diffTime = Math.abs(checkOut - checkIn);
+                    let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    
+                    if (diffDays < 1) diffDays = 1;
+
+                    const totalAmount = basePrice * diffDays;
+
+                    totalDaysInput.value = diffDays;
+                    totalPriceInput.value = totalAmount;
+
+                    displayPrice.innerText = formatCurrency(totalAmount);
+                    displayDays.innerText = diffDays + (diffDays > 1 ? " Days" : " Day");
+                    
+                    cartTotalPrice.innerText = formatCurrency(totalAmount);
+                    cartDaysText.innerText = `Total for ${diffDays} ${diffDays > 1 ? 'Days' : 'Day'}`;
+
+                    bottomCart.classList.remove('translate-y-full');
+                }
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            if(checkInInput && checkOutInput) {
+                checkInInput.min = today;
+                
+                checkInInput.addEventListener('change', function() {
+                    const checkInDate = new Date(this.value);
+                    const nextDay = new Date(checkInDate);
+                    nextDay.setDate(checkInDate.getDate() + 1);
+                    const minCheckOut = nextDay.toISOString().split('T')[0];
+                    checkOutInput.min = minCheckOut;
+                    
+                    if(checkOutInput.value && checkOutInput.value < minCheckOut) {
+                        checkOutInput.value = minCheckOut;
+                    }
+                    calculatePricing();
+                });
+
+                checkOutInput.addEventListener('change', calculatePricing);
+            }
+        });
+    </script>
+</body>
+</html>
