@@ -17,16 +17,58 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
         $images = json_decode($room['images'], true);
         $mainImage = !empty($images[0]) ? $images[0] : 'https://placehold.co/1920x1080?text=Image+Not+Available';
         
-        // Prepare amenities into an array
-        $room_amenities = array_map('trim', explode(',', $room['amenities']));
+        // Check room type for conditional rendering
+        $roomNameStr = strtolower($room['room_name']);
+        $isStandard = (strpos($roomNameStr, 'standard') !== false);
+        $isDeluxe = (strpos($roomNameStr, 'deluxe') !== false);
+        $isSingle = (strpos($roomNameStr, 'single') !== false);
+
+        // Prepare amenities into an array and filter based on room type
+        $raw_amenities = explode(',', $room['amenities']);
+        $room_amenities = [];
+        
+        // Add specific feature for Deluxe Rooms
+        if ($isDeluxe) {
+            $room_amenities[] = 'King Bed / Twin Bed Option';
+        }
+
+        foreach ($raw_amenities as $amenity) {
+            $trimmed = trim($amenity);
+            $lower = strtolower($trimmed);
+            
+            if ($isStandard && in_array($lower, ['electronic safe', 'dinning place', 'dining place', 'balconies', 'balcony', 'lockers', 'locker'])) {
+                continue;
+            }
+            if ($isDeluxe && $lower === 'electronic safe') {
+                continue;
+            }
+            if (!empty($trimmed)) {
+                $room_amenities[] = $trimmed;
+            }
+        }
         
         // Extract raw number from price (e.g., "₹ 1,800" becomes 1800)
         $raw_price = (int) preg_replace('/[^0-9]/', '', $room['price_per_day']);
+        $original_price = null;
         
-        // Handle potentially missing fields gracefully (if DB structure was modified earlier)
+        // Standard Room Single Occupancy Price Override
+        if ($isStandard && $isSingle) {
+            $original_price = 1999;
+            $raw_price = 999;
+        }
+        
+        // Calculate 5% GST and Total Price with GST for initial display (1 Night)
+        $gst_amount = $raw_price * 0.05;
+        $total_price_with_gst = $raw_price + $gst_amount;
+        
+        // Handle potentially missing fields gracefully
         $check_in_time = !empty($room['check_in_time']) ? $room['check_in_time'] : '12:00 PM';
         $check_out_time = !empty($room['check_out_time']) ? $room['check_out_time'] : '11:00 AM';
-        $status = !empty($room['status']) ? $room['status'] : 'Free';
+        
+        // Convert "Free" status to "Available"
+        $raw_status = !empty($room['status']) ? $room['status'] : 'Available';
+        $status = (strtolower($raw_status) === 'free') ? 'Available' : $raw_status;
+        
         $created_at = !empty($room['created_at']) ? date('d M Y, h:i A', strtotime($room['created_at'])) : 'Recently Added';
         
     } else {
@@ -44,13 +86,16 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($room['room_name']); ?> | Hotel Madhuvan</title>
-    <link rel="icon" href="Assets/icon.png" type="image/x-icon">
+    
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" href="Assets/icon.png" type="image/x-icon">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
     <script>
         tailwind.config = {
@@ -59,11 +104,15 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                     colors: {
                         'hotel-red': '#EC3237',
                         'hotel-dark-red': '#D32B31',
-                        'hotel-dark': '#0F172A'
+                        'hotel-dark': '#0F172A',
+                        'hotel-gold': '#C5A880'
                     },
                     fontFamily: {
                         sans: ['Montserrat', 'sans-serif'],
                         serif: ['Playfair Display', 'serif'],
+                    },
+                    boxShadow: {
+                        'premium': '0 10px 40px -10px rgba(0,0,0,0.08)',
                     }
                 }
             }
@@ -94,86 +143,107 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
         
         input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.6; transition: 0.2s; }
         input[type="date"]::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+
+        /* Custom scrollbar for the internal form area */
+        .form-scroll-area::-webkit-scrollbar { width: 4px; }
+        .form-scroll-area::-webkit-scrollbar-track { background: transparent; }
+        .form-scroll-area::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .form-scroll-area::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="font-sans text-slate-800 antialiased flex flex-col min-h-screen bg-pattern">
 
     <?php include 'navbar.php'; ?>
+    <?php include 'CTA.php'; ?>
 
-    <!-- Stylish Hero Section -->
     <section class="relative w-full h-[55vh] min-h-[400px] flex items-center justify-center overflow-hidden">
         <div class="absolute inset-0 w-full h-full">
             <img src="<?php echo htmlspecialchars($mainImage); ?>" alt="<?php echo htmlspecialchars($room['room_name']); ?>" class="w-full h-full object-cover transform scale-100 transition-transform duration-[15s] ease-out hover:scale-110">
         </div>
-        <div class="absolute inset-0 bg-gradient-to-b from-[#0F172A]/90 via-[#0F172A]/50 to-[#0F172A]/95 z-10"></div>
+        <div class="absolute inset-0 bg-gradient-to-b from-[#0F172A]/90 via-[#0F172A]/60 to-[#0F172A]/95 z-10"></div>
 
-        <div class="relative z-20 text-center max-w-4xl w-[90%] px-4 py-8 rounded-[2rem] backdrop-blur-md bg-white/5 border border-white/10 shadow-2xl mt-12" data-aos="zoom-in" data-aos-duration="1000">
+        <div class="relative z-20 text-center max-w-4xl w-[90%] px-4 py-8 rounded-[2rem] backdrop-blur-md bg-white/5 border border-white/10 shadow-2xl mt-12 overflow-hidden" data-aos="zoom-in" data-aos-duration="1000">
             <div class="flex items-center justify-center gap-2 text-white/70 text-[9px] md:text-xs font-bold mb-4 tracking-[0.2em] uppercase">
                 <a href="index.php" class="hover:text-hotel-red transition-colors">Home</a>
                 <span class="w-1 h-1 rounded-full bg-hotel-red"></span>
                 <span class="text-hotel-red">Room Details</span>
             </div>
             
-            <h1 class="font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white leading-tight mb-3 drop-shadow-lg flex flex-col md:flex-row items-center justify-center gap-4">
-                <?php echo htmlspecialchars($room['room_name']); ?>
-                <!-- Status Badge -->
-                <?php $statusColor = ($status === 'Free' || $status === 'Available') ? 'bg-emerald-500' : 'bg-amber-500'; ?>
-                <span class="<?php echo $statusColor; ?> text-white text-[10px] md:text-xs font-bold px-3 py-1.5 rounded-full uppercase tracking-widest font-sans flex items-center gap-1.5 shadow-lg transform -translate-y-1">
+            <h1 class="font-serif font-extrabold text-white leading-tight mb-4 drop-shadow-lg flex flex-col md:flex-row items-center justify-center gap-3 w-full">
+                <span class="whitespace-nowrap text-[clamp(18px,3vw,42px)] tracking-wide">
+                    <?php echo htmlspecialchars($room['room_name']); ?>
+                </span>
+                <?php $statusColor = (strtolower($status) === 'available') ? 'bg-emerald-500' : 'bg-amber-500'; ?>
+                <span class="<?php echo $statusColor; ?> shrink-0 text-white text-[10px] md:text-xs font-bold px-3 py-1.5 rounded-full uppercase tracking-widest font-sans flex items-center gap-1.5 shadow-lg">
                     <i class="fa-solid fa-bed"></i> <?php echo htmlspecialchars($status); ?>
                 </span>
             </h1>
             
-            <p class="text-white/80 text-[13px] md:text-base font-medium max-w-2xl mx-auto leading-relaxed mb-6 px-2">
+            <p class="text-white/90 text-[13px] md:text-[15px] font-medium max-w-2xl mx-auto leading-relaxed mb-6 px-2">
                 <?php echo htmlspecialchars($room['short_desc']); ?>
             </p>
 
             <div class="inline-flex flex-col sm:flex-row items-center gap-2 bg-hotel-red text-white px-5 py-2.5 rounded-2xl md:rounded-full font-bold shadow-lg shadow-red-500/30">
-                <span class="text-xl md:text-2xl"><?php echo htmlspecialchars($room['price_per_day']); ?></span>
-                <span class="text-[10px] uppercase tracking-widest text-red-100 bg-black/20 px-3 py-1 rounded-full">Per Night</span>
+                <div class="flex items-center gap-2">
+                    <?php if($original_price): ?>
+                        <span class="text-[13px] md:text-sm line-through text-white/70">₹ <?php echo number_format($original_price); ?></span>
+                    <?php endif; ?>
+                    <span class="text-xl md:text-2xl">₹ <?php echo number_format($raw_price); ?></span>
+                </div>
+                <span class="text-[10px] uppercase tracking-widest text-red-100 bg-black/20 px-3 py-1 rounded-full">Base Per Night</span>
+            </div>
+            <div class="mt-3 text-[11px] text-white/80 font-medium tracking-wide">
+                * All room rates are exclusive of applicable GST
             </div>
         </div>
     </section>
 
-    <!-- Main Content Grid -->
-    <section class="flex-grow max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pb-32 w-full relative z-30 -mt-8 lg:-mt-12">
+    <section class="flex-grow max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 w-full relative z-30 -mt-8 lg:-mt-12">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
             
-            <!-- Right Column: Sticky Sidebar / Form (ORDER-1 on Mobile, ORDER-2 on Desktop) -->
             <div class="lg:col-span-4 order-1 lg:order-2 mb-6 lg:mb-0">
                 <div class="sticky top-28 space-y-6" data-aos="fade-left" data-aos-delay="200">
                     
-                    <div class="bg-white rounded-[2rem] shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden">
-                        <div class="bg-slate-900 p-6 md:p-8 text-center relative overflow-hidden">
+                    <div class="bg-white rounded-[2rem] shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden flex flex-col max-h-[75vh]">
+                        
+                        <div class="bg-slate-900 p-6 md:p-8 text-center relative shrink-0">
                             <div class="absolute -top-10 -right-10 w-32 h-32 bg-hotel-red rounded-full opacity-20 blur-2xl"></div>
                             <h4 class="text-white font-sans font-bold text-[10px] md:text-[12px] tracking-[0.2em] uppercase relative z-10 opacity-80 mb-2">Reserve Your Stay</h4>
-                            <div class="text-2xl md:text-3xl font-serif font-extrabold text-hotel-red relative z-10">
-                                <span id="display-price"><?php echo htmlspecialchars($room['price_per_day']); ?></span>
-                                <span class="text-[10px] md:text-[12px] text-white/70 font-sans tracking-wide uppercase">/ <span id="display-days">Day</span></span>
+                            <div class="text-2xl md:text-3xl font-serif font-extrabold text-hotel-red relative z-10 flex items-center justify-center gap-2">
+                                <?php if($original_price): ?>
+                                    <span class="text-sm line-through text-white/50">₹ <?php echo number_format($original_price); ?></span>
+                                <?php endif; ?>
+                                <span>₹ <?php echo number_format($raw_price); ?></span>
+                                <span class="text-[10px] md:text-[12px] text-white/70 font-sans tracking-wide uppercase mt-1">/ Night</span>
+                            </div>
+                            <div class="text-[9px] md:text-[10px] text-white/70 font-sans mt-1 relative z-10 uppercase tracking-widest">
+                                * Exclusive of applicable GST
                             </div>
                         </div>
 
-                        <div class="p-5 md:p-8 max-h-[60vh] lg:max-h-none overflow-y-auto">
-                            <form id="booking-form" action="payment.php" method="POST" class="space-y-4">
+                        <div class="p-5 md:p-8 overflow-y-auto flex-grow form-scroll-area overscroll-contain">
+                            <form id="booking-form" action="order.php" method="POST" class="space-y-4" onsubmit="return handlePayment(event)">
                                 <input type="hidden" name="room_id" value="<?php echo htmlspecialchars($room['id']); ?>">
                                 <input type="hidden" name="room_name" value="<?php echo htmlspecialchars($room['room_name']); ?>">
                                 <input type="hidden" name="base_price" id="base_price" value="<?php echo $raw_price; ?>">
-                                <input type="hidden" name="total_price" id="total_price" value="<?php echo $raw_price; ?>">
+                                <input type="hidden" name="total_price" id="total_price" value="<?php echo $total_price_with_gst; ?>">
                                 <input type="hidden" name="total_days" id="total_days" value="1">
+                                <input type="hidden" name="payment_method" value="Online">
 
                                 <div class="space-y-3 md:space-y-4">
                                     <div>
-                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-in Date</label>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-in Date *</label>
                                         <input type="date" name="check_in" id="check_in" required class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none transition-all">
                                     </div>
                                     <div>
-                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-out Date</label>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Check-out Date *</label>
                                         <input type="date" name="check_out" id="check_out" required class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none transition-all">
                                     </div>
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Adults</label>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Adults *</label>
                                         <select name="adults" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium outline-none">
                                             <option value="1">1 Adult</option>
                                             <option value="2" selected>2 Adults</option>
@@ -181,7 +251,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                                         </select>
                                     </div>
                                     <div>
-                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Children</label>
+                                        <label class="block text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 md:mb-2">Children *</label>
                                         <select name="children" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium outline-none">
                                             <option value="0" selected>0 Children</option>
                                             <option value="1">1 Child</option>
@@ -191,7 +261,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                                 </div>
 
                                 <div class="pt-4 border-t border-slate-100 mt-4">
-                                    <h5 class="text-[13px] md:text-sm font-bold text-slate-800 mb-3 md:mb-4">Guest Information</h5>
+                                    <h5 class="text-[13px] md:text-[14px] font-bold text-slate-800 mb-3 md:mb-4">Guest Information</h5>
                                     <div class="space-y-3">
                                         <input type="text" name="guest_name" required placeholder="Full Name *" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
                                         <input type="tel" name="guest_phone" required placeholder="Phone Number *" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
@@ -199,10 +269,28 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                                         <input type="text" name="visit_purpose" placeholder="Purpose of Visit (Optional)" class="w-full px-3 md:px-4 py-2.5 md:py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-[13px] md:text-sm font-medium focus:ring-2 focus:ring-hotel-red outline-none">
                                     </div>
                                 </div>
+
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mt-6">
+                                    <h5 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">Price Summary</h5>
+                                    <div class="space-y-2.5">
+                                        <div class="flex justify-between items-center text-[13px] text-slate-600 font-semibold">
+                                            <span>Room Cost (<span id="calc-days">1</span> Night)</span>
+                                            <span id="calc-base-price">₹ <?php echo number_format($raw_price); ?></span>
+                                        </div>
+                                        <div class="flex justify-between items-center text-[13px] text-slate-600 font-semibold">
+                                            <span>Taxes (5% GST)</span>
+                                            <span id="calc-tax">₹ <?php echo number_format($gst_amount); ?></span>
+                                        </div>
+                                        <div class="flex justify-between items-center text-[15px] text-slate-900 font-extrabold border-t border-slate-200 pt-3 mt-1">
+                                            <span>Total Amount</span>
+                                            <span id="calc-total">₹ <?php echo number_format($total_price_with_gst); ?></span>
+                                        </div>
+                                    </div>
+                                </div>
                                 
-                                <button type="submit" class="hidden" id="hidden-submit"></button>
-                                <!-- Visible button on Mobile for convenience -->
-                                <button type="button" onclick="document.getElementById('booking-form').submit();" class="w-full lg:hidden bg-hotel-red text-white py-3 mt-4 rounded-xl font-bold shadow-lg shadow-red-500/30">Continue to Payment</button>
+                                <button type="submit" class="w-full bg-hotel-red text-white py-3 md:py-4 mt-6 rounded-xl font-bold shadow-lg shadow-red-500/30 hover:bg-hotel-dark-red transition-colors text-[14px]">
+                                    Book Now
+                                </button>
                             </form>
                         </div>
                     </div>
@@ -213,14 +301,13 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                         </div>
                         <div>
                             <p class="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-wider">Need Help Booking?</p>
-                            <a href="tel:+918873009933" class="text-base md:text-lg font-bold text-slate-800 hover:text-hotel-red transition-colors">+91 88730 09933</a>
+                            <a href="tel:+918873009933" class="text-[15px] md:text-[16px] font-bold text-slate-800 hover:text-hotel-red transition-colors">+91 88730 09933</a>
                         </div>
                     </div>
 
                 </div>
             </div>
 
-            <!-- Left Column: Content (ORDER-2 on Mobile, ORDER-1 on Desktop) -->
             <div class="lg:col-span-8 space-y-6 md:space-y-10 order-2 lg:order-1">
                 
                 <div class="bg-white/90 backdrop-blur p-6 md:p-10 rounded-[2rem] shadow-xl shadow-slate-200/40 border border-slate-100" data-aos="fade-up">
@@ -235,7 +322,6 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                         <?php echo nl2br(htmlspecialchars($room['long_desc'])); ?>
                     </p>
                     
-                    <!-- Details & Timing Container -->
                     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 md:p-6 mb-4">
                         <div class="flex flex-col sm:flex-row gap-4 items-start sm:items-center mb-5 pb-5 border-b border-slate-200/80">
                             <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-white shadow-sm flex items-center justify-center shrink-0 border border-slate-100 text-hotel-red text-lg md:text-xl">
@@ -243,23 +329,22 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                             </div>
                             <div>
                                 <h4 class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Key Specifications</h4>
-                                <p class="text-slate-800 font-semibold text-sm md:text-base"><?php echo htmlspecialchars($room['details']); ?></p>
+                                <p class="text-slate-800 font-semibold text-[13px] md:text-[15px]"><?php echo htmlspecialchars($room['details']); ?></p>
                             </div>
                         </div>
 
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Check-in Time</p>
-                                <p class="text-slate-800 font-semibold text-sm md:text-base"><i class="fa-regular fa-clock text-emerald-500 mr-1.5"></i> <?php echo htmlspecialchars($check_in_time); ?></p>
+                                <p class="text-slate-800 font-semibold text-[13px] md:text-[15px]"><i class="fa-regular fa-clock text-emerald-500 mr-1.5"></i> <?php echo htmlspecialchars($check_in_time); ?></p>
                             </div>
                             <div>
                                 <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Check-out Time</p>
-                                <p class="text-slate-800 font-semibold text-sm md:text-base"><i class="fa-regular fa-clock text-rose-500 mr-1.5"></i> <?php echo htmlspecialchars($check_out_time); ?></p>
+                                <p class="text-slate-800 font-semibold text-[13px] md:text-[15px]"><i class="fa-regular fa-clock text-rose-500 mr-1.5"></i> <?php echo htmlspecialchars($check_out_time); ?></p>
                             </div>
                         </div>
                     </div>
 
-                    <!-- DB Created At Log -->
                     <div class="text-right">
                         <span class="inline-block bg-slate-100 text-slate-400 text-[9px] md:text-[10px] font-bold px-2 py-1 rounded uppercase tracking-widest">
                             Listing Created: <?php echo htmlspecialchars($created_at); ?>
@@ -295,7 +380,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                         <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Luggage assistance & 24-hour housekeeping.</span></div>
                         <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">24/7 CCTV surveillance and security guards.</span></div>
                         <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Power Backup, intercoms, bellboy & wake up calls.</span></div>
-                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Flat-screen TV, balconies, mini-fridge & lockers.</span></div>
+                        <div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-hotel-red mt-1"></i><span class="text-[13px] md:text-sm text-slate-600 font-medium leading-relaxed">Flat-screen TV<?php echo (!$isStandard) ? ', balconies' : ''; ?>, mini-fridge<?php echo (!$isStandard) ? ' & lockers' : ''; ?>.</span></div>
                     </div>
                 </div>
 
@@ -317,7 +402,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                                     <p class="text-[11px] md:text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">Casual Dining • Pure Veg • Paneer Specialties</p>
                                 </div>
                                 <div class="bg-emerald-50 border border-emerald-100 text-emerald-700 px-4 py-2 rounded-xl text-center w-full md:w-auto">
-                                    <div class="text-lg md:text-xl font-bold">₹500</div>
+                                    <div class="text-[16px] md:text-lg font-bold">₹500</div>
                                     <div class="text-[9px] md:text-[10px] uppercase tracking-widest font-bold">Avg Cost / Person</div>
                                 </div>
                             </div>
@@ -348,10 +433,10 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
 
                         <div class="bg-white/90 backdrop-blur rounded-2xl p-5 md:p-6 border-l-[6px] border-hotel-red shadow-sm">
                             <div class="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
-                                <div class="flex text-yellow-400 text-sm md:text-base"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star-half-stroke"></i><i class="fa-regular fa-star"></i></div>
-                                <span class="font-extrabold text-slate-800 text-[13px] md:text-sm bg-yellow-100 px-2 py-0.5 rounded">4.3 / 5 Guests Rating</span>
+                                <div class="flex text-yellow-400 text-[13px] md:text-[15px]"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star-half-stroke"></i><i class="fa-regular fa-star"></i></div>
+                                <span class="font-extrabold text-slate-800 text-[12px] md:text-[13px] bg-yellow-100 px-2 py-0.5 rounded">4.3 / 5 Guests Rating</span>
                             </div>
-                            <p class="text-[13px] md:text-sm text-slate-600 italic leading-relaxed">"Guests rave about the excellent food quality and variety, highlighting dishes that are both tasty and satisfying. Many mention the cleanliness and hygiene of food preparation, with staff being prompt and cooperative. Although limited to vegetarian options, most reviews reflect a positive dining experience, with guests appreciating the value for money."</p>
+                            <p class="text-[13px] md:text-sm text-slate-600 leading-relaxed">"Guests rave about the excellent food quality and variety, highlighting dishes that are both tasty and satisfying. Many mention the cleanliness and hygiene of food preparation, with staff being prompt and cooperative. Although limited to vegetarian options, most reviews reflect a positive dining experience, with guests appreciating the value for money."</p>
                         </div>
                     </div>
                 </div>
@@ -363,7 +448,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                     
                     <div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 md:mb-8 bg-slate-50 p-4 rounded-xl border border-slate-200">
                         <span class="font-bold text-slate-800 text-[13px] md:text-sm bg-emerald-100 text-emerald-800 px-3 py-1 rounded-md inline-block">Amenities Rated 4.1</span>
-                        <p class="text-[12px] md:text-[13px] text-slate-600 font-medium italic">"Clean rooms, cooperative staff, secure basement parking, and excellent Wi-Fi."</p>
+                        <p class="text-[12px] md:text-[13px] text-slate-600 font-medium">"Clean rooms, cooperative staff, secure basement parking, and excellent Wi-Fi."</p>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
@@ -398,9 +483,6 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                                 <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-shield-halved text-slate-400"></i></div> 24/7 Security & CCTV</li>
                                 <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-fire-extinguisher text-slate-400"></i></div> Fire Extinguishers</li>
                                 <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-kit-medical text-slate-400"></i></div> First-aid Services</li>
-                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-car text-slate-400"></i></div> Pickup/Drop Services</li>
-                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-train text-slate-400"></i></div> Railway Transfers</li>
-                                <li class="flex items-center gap-3"><div class="w-5 text-center"><i class="fa-solid fa-plane text-slate-400"></i></div> Airport Taxi (Paid)</li>
                             </ul>
                         </div>
 
@@ -488,7 +570,117 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
         </div>
     </section>
 
-    <!-- Bottom Mobile Sticky Cart -->
+    <section class="py-20 bg-white relative z-10 border-t border-slate-200 pb-32">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
+            
+            <div class="text-center mb-16" data-aos="fade-up">
+                <h2 class="font-serif text-2xl md:text-4xl font-extrabold text-slate-900 mb-6">The Madhuvan <span class="text-hotel-gold">Experience</span></h2>
+                <p class="text-slate-500 max-w-4xl mx-auto leading-relaxed text-[13px] md:text-[15px]">
+                    Hotel Madhuvan offers an exclusive blend of traditional hospitality with modern amenities. Select from 41 well-appointed rooms that will make your stay worth a memory. Each room features a twin/king bed, exclusive privileges, a work table, tea-coffee maker<?php echo (!$isStandard && !$isDeluxe) ? ', electronic safe' : ''; ?> & complimentary wireless high-speed internet.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                
+                <div class="lg:col-span-1 bg-slate-50/50 p-8 sm:p-10 rounded-[2.5rem] shadow-sm border border-slate-100 hover:shadow-premium transition-shadow duration-300 group" data-aos="fade-up" data-aos-delay="0">
+                    <div class="w-16 h-16 rounded-2xl bg-white shadow-sm border border-slate-100 flex items-center justify-center mb-8 group-hover:bg-hotel-red transition-colors duration-300">
+                        <i class="fa-solid fa-bed text-2xl text-hotel-red group-hover:text-white transition-colors duration-300"></i>
+                    </div>
+                    <h3 class="font-serif font-extrabold text-xl md:text-2xl text-slate-900 mb-6">Accommodation</h3>
+                    <ul class="space-y-4 text-[13px] md:text-[14px] text-slate-600 font-medium">
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> 55 Well-Appointed Rooms</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> Standard, Deluxe & Executive Rooms</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> Split Air-Conditioned Rooms</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> LED Television with Cable Connection</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> Complimentary High-Speed Wi-Fi</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> Attached Bathrooms & Working Desk</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> Tea/Coffee Maker in Executive Rooms</li>
+                        <li class="flex items-start gap-3"><span class="w-1.5 h-1.5 rounded-full bg-hotel-red mt-2 shadow-[0_0_5px_rgba(236,50,55,0.5)]"></span> 24-Hour Room Service</li>
+                    </ul>
+                </div>
+
+                <div class="lg:col-span-1 flex flex-col gap-8" data-aos="fade-up" data-aos-delay="150">
+                    
+                    <div class="bg-white p-8 sm:p-10 rounded-[2.5rem] shadow-premium border border-slate-50 flex-1 group relative overflow-hidden">
+                        <div class="absolute -right-10 -top-10 w-40 h-40 bg-hotel-gold/5 rounded-full blur-2xl"></div>
+                        
+                        <h3 class="font-serif font-extrabold text-xl md:text-2xl text-slate-900 mb-6 flex items-center gap-4 relative z-10">
+                            <div class="w-12 h-12 rounded-xl bg-amber-50 text-hotel-gold flex items-center justify-center border border-amber-100">
+                                <i class="fa-solid fa-star"></i>
+                            </div>
+                            Core Facilities
+                        </h3>
+                        <ul class="space-y-4 text-[13px] md:text-[14px] text-slate-600 font-medium relative z-10">
+                            <li class="flex items-start gap-3">
+                                <div class="w-6 flex justify-center mt-0.5"><i class="fa-solid fa-person-swimming text-slate-400"></i></div>
+                                <div>Swimming Pool <span class="text-[11px] text-slate-400 block mt-0.5">(Available only for private parties)</span></div>
+                            </li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-clock text-slate-400"></i></div> Express Check-In & Check-Out</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-car text-slate-400"></i></div> Ample Parking Space</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-elevator text-slate-400"></i></div> Elevator Access</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-jug-detergent text-slate-400"></i></div> Laundry Service</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-bolt text-slate-400"></i></div> Power Backup</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-bell-concierge text-slate-400"></i></div> 24x7 Front Desk Assistance</li>
+                            <li class="flex items-center gap-3"><div class="w-6 flex justify-center"><i class="fa-solid fa-briefcase-medical text-slate-400"></i></div> First Aid Facility</li>
+                        </ul>
+                    </div>
+
+                </div>
+
+                <div class="lg:col-span-1 flex flex-col gap-8" data-aos="fade-up" data-aos-delay="300">
+                    
+                    <div class="bg-slate-900 p-8 sm:p-10 rounded-[2.5rem] shadow-premium text-white relative overflow-hidden group">
+                        <div class="absolute inset-0 bg-white opacity-[0.02] mix-blend-overlay"></div>
+                        <h3 class="font-serif font-extrabold text-xl md:text-2xl text-white mb-6 relative z-10 flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-sm text-white flex items-center justify-center border border-white/20">
+                                <i class="fa-solid fa-thumbs-up"></i>
+                            </div>
+                            Why Choose Us
+                        </h3>
+                        <ul class="space-y-4 text-[13px] text-white/80 font-medium relative z-10">
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-check text-emerald-400 mt-1"></i> Prime Location on NH-2, Govindpur</li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-check text-emerald-400 mt-1"></i> Spacious Banquet Facility for up to 500 Guests</li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-check text-emerald-400 mt-1"></i> Quality Food & Catering Services</li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-check text-emerald-400 mt-1"></i> Professional Hospitality & Personalized Service</li>
+                        </ul>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-rose-50/50 border border-rose-100 p-6 rounded-[2rem] hover:bg-rose-50 transition-colors">
+                            <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-4">
+                                <i class="fa-solid fa-circle-info"></i>
+                            </div>
+                            <h4 class="font-bold text-[13px] text-slate-900 mb-3">Important Info</h4>
+                            <ul class="space-y-2 text-[11px] text-slate-600 font-medium leading-tight">
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-rose-500 mt-0.5"></i> Split ACs (No Climate Control)</li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-rose-500 mt-0.5"></i> No Gymnasium</li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-rose-500 mt-0.5"></i> No Orthopedic Mattresses</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-white border border-slate-200 p-6 rounded-[2rem] shadow-sm hover:shadow-md transition-shadow">
+                            <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center mb-4">
+                                <i class="fa-solid fa-receipt"></i>
+                            </div>
+                            <h4 class="font-bold text-[13px] text-slate-900 mb-3">Extra Charges</h4>
+                            <div class="space-y-3">
+                                <div>
+                                    <span class="block text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">Extra Bed</span>
+                                    <span class="text-lg font-extrabold text-hotel-red">₹ 500</span>
+                                </div>
+                                <div class="pt-2 border-t border-slate-100">
+                                    <span class="block text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">Taxes</span>
+                                    <span class="text-[12px] font-bold text-slate-700">Extra as applicable</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </section>
+
     <div id="bottom-cart" class="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-slate-200 z-50 transform translate-y-full transition-transform duration-500">
         <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-3 md:py-4 flex flex-col sm:flex-row justify-between items-center gap-3 md:gap-4">
             
@@ -499,7 +691,7 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                 <div>
                     <p class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-wider" id="cart-days-text">Booking Amount</p>
                     <div class="text-xl md:text-2xl font-serif font-extrabold text-slate-900" id="cart-total-price">
-                        ₹ <?php echo number_format($raw_price); ?>
+                        ₹ <?php echo number_format($total_price_with_gst); ?>
                     </div>
                 </div>
             </div>
@@ -508,26 +700,69 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                 <a href="tel:+918873009933" class="w-1/2 sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 md:px-6 py-3 md:py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-[13px] md:text-sm">
                     <i class="fa-solid fa-phone"></i> Call
                 </a>
-                <button onclick="document.getElementById('booking-form').submit();" class="w-1/2 sm:w-auto bg-hotel-red hover:bg-hotel-dark-red text-white px-4 md:px-8 py-3 md:py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-red-500/30 transition-colors text-[13px] md:text-sm">
-                    Pay Now <i class="fa-solid fa-arrow-right"></i>
+                <button onclick="document.getElementById('booking-form').requestSubmit();" class="w-1/2 sm:w-auto bg-hotel-red hover:bg-hotel-dark-red text-white px-4 md:px-8 py-3 md:py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-red-500/30 transition-colors text-[13px] md:text-sm">
+                    Book Now <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </div>
 
         </div>
     </div>
 
-   
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
     <script>
+        // Razorpay Payment Handler
+        function handlePayment(e) {
+            // Prevent the form from submitting immediately
+            e.preventDefault();
+            
+            const form = document.getElementById('booking-form');
+            const totalAmount = document.getElementById('total_price').value;
+            const guestName = form.elements['guest_name'].value;
+            const guestPhone = form.elements['guest_phone'].value;
+            
+            // Razorpay configuration options
+            const options = {
+                "key": "rzp_test_Suj5oe4MZJazQy", // Test API Key provided
+                "amount": Math.round(totalAmount * 100), // Amount in paise
+                "currency": "INR",
+                "name": "Hotel Madhuvan",
+                "description": "Room Booking Payment",
+                "image": "Assets/icon.png", 
+                "handler": function (response) {
+                    // On successful payment, add Razorpay Payment ID to form and submit it to order.php
+                    const paymentInput = document.createElement('input');
+                    paymentInput.type = 'hidden';
+                    paymentInput.name = 'razorpay_payment_id';
+                    paymentInput.value = response.razorpay_payment_id;
+                    form.appendChild(paymentInput);
+                    
+                    form.submit();
+                },
+                "prefill": {
+                    "name": guestName,
+                    "contact": guestPhone
+                },
+                "theme": {
+                    "color": "#EC3237"
+                }
+            };
+            
+            const rzp1 = new Razorpay(options);
+            
+            rzp1.on('payment.failed', function (response){
+                alert("Payment Failed. Reason: " + response.error.description);
+            });
+            
+            // Open the Razorpay modal
+            rzp1.open();
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             AOS.init({ once: true, offset: 50, easing: 'ease-out-cubic' });
             
             const basePrice = <?php echo $raw_price; ?>;
             const checkInInput = document.getElementById('check_in');
             const checkOutInput = document.getElementById('check_out');
-            
-            const displayPrice = document.getElementById('display-price');
-            const displayDays = document.getElementById('display-days');
             
             const totalDaysInput = document.getElementById('total_days');
             const totalPriceInput = document.getElementById('total_price');
@@ -550,16 +785,22 @@ if (isset($_GET['id']) && is_numeric($_GET['id'])) {
                     
                     if (diffDays < 1) diffDays = 1;
 
-                    const totalAmount = basePrice * diffDays;
+                    // Calculate base amount, GST, and Total Amount
+                    const baseTotalAmount = basePrice * diffDays;
+                    const gstAmount = baseTotalAmount * 0.05;
+                    const totalAmount = baseTotalAmount + gstAmount;
 
                     totalDaysInput.value = diffDays;
                     totalPriceInput.value = totalAmount;
 
-                    displayPrice.innerText = formatCurrency(totalAmount);
-                    displayDays.innerText = diffDays + (diffDays > 1 ? " Days" : " Day");
+                    // Update the calculation breakdown box
+                    document.getElementById('calc-days').innerText = diffDays;
+                    document.getElementById('calc-base-price').innerText = formatCurrency(baseTotalAmount);
+                    document.getElementById('calc-tax').innerText = formatCurrency(gstAmount);
+                    document.getElementById('calc-total').innerText = formatCurrency(totalAmount);
                     
                     cartTotalPrice.innerText = formatCurrency(totalAmount);
-                    cartDaysText.innerText = `Total for ${diffDays} ${diffDays > 1 ? 'Days' : 'Day'}`;
+                    cartDaysText.innerText = `Total for ${diffDays} ${diffDays > 1 ? 'Nights' : 'Night'} (Incl. 5% GST)`;
 
                     bottomCart.classList.remove('translate-y-full');
                 }

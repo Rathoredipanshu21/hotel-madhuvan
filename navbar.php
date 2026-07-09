@@ -90,8 +90,8 @@ if ($page_name == '' || $page_name == 'index') {
                         <span class="fa-solid fa-location-dot text-sm"></span> GT road, Govindpur, Dhanbad, Jharkhand
                     </span>
                     <div class="flex items-center gap-5 border-l border-white/50 pl-6">
-                        <a href="#" class="hover:text-gray-200 transition duration-300 text-sm"><span class="fa-brands fa-facebook-f"></span></a>
-                        <a href="#" class="hover:text-gray-200 transition duration-300 text-sm"><span class="fa-brands fa-instagram"></span></a>
+                        <a href="https://www.facebook.com/hotelmadhuvan.dhn" class="hover:text-gray-200 transition duration-300 text-sm"><span class="fa-brands fa-facebook-f"></span></a>
+                        <a href="https://www.instagram.com/hotelmadhuvan.dhn/" class="hover:text-gray-200 transition duration-300 text-sm"><span class="fa-brands fa-instagram"></span></a>
                         <a href="#" class="hover:text-gray-200 transition duration-300 text-sm"><span class="fa-brands fa-twitter"></span></a>
                     </div>
                 </div>

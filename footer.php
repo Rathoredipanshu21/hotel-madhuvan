@@ -26,16 +26,16 @@
                 </p>
                 
                 <div class="flex items-center gap-4">
-                    <a href="#" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
+                    <a href="https://www.facebook.com/hotelmadhuvan.dhn" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
                         <i class="fa-brands fa-facebook-f"></i>
                     </a>
-                    <a href="#" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
+                    <a href="https://www.instagram.com/hotelmadhuvan.dhn/" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
                         <i class="fa-brands fa-instagram"></i>
                     </a>
-                    <a href="#" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
+                    <a href="https://twitter.com/hotelmadhuvan" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
                         <i class="fa-brands fa-twitter"></i>
                     </a>
-                    <a href="#" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
+                    <a href="https://www.youtube.com/@hotelmadhuvan" class="w-10 h-10 rounded-xl bg-[#EC3237] flex items-center justify-center text-white hover:bg-white hover:text-[#EC3237] transition-all duration-300 transform hover:-translate-y-1 shadow-lg shadow-red-500/30">
                         <i class="fa-brands fa-youtube"></i>
                     </a>
                 </div>

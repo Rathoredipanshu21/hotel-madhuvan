@@ -26,6 +26,7 @@ if (strpos($_SERVER['REQUEST_URI'], 'index') === false) {
     <?php include 'home-rooms.php'; ?>
     <?php include 'home-experience.php'; ?>
     
+    <?php include 'reviews.php'; ?>
     <?php include 'footer.php'; ?>
     
     <?php include 'CTA.php'; ?>
